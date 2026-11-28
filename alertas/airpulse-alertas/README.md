@@ -30,6 +30,43 @@ Regra:
 3. **Cria issue para todos** (abertos **e** encerrados — o fechamento é manual no Jira)
 4. Idempotência pela mesma label canônica; adiciona label `backfill` e sufixo `[BACKFILL]` no summary
 
+### Relatório semanal em PDF
+
+Com o JAR empacotado, execute a partir deste módulo:
+
+```bash
+java -cp target/airpulse-alertas-1.0-SNAPSHOT-jar-with-dependencies.jar \
+  school.sptech.geracaoPDF.RelatorioMain 2026-11-23
+```
+
+Informe a segunda-feira da semana desejada. Ao omitir a data, o comando usa a última semana completa no horário de São Paulo. O arquivo fica em `output/pdf/`. Você pode informar outro caminho como segundo argumento.
+
+#### Envio por e-mail via Resend
+
+A opção `--email` vai antes da data e envia o PDF como anexo depois de salvar o arquivo. Crie uma chave com permissão de envio na Resend e configure `RESEND_API_KEY` e `RELATORIO_EMAIL_PARA`. [Chaves da API da Resend](https://resend.com/docs/dashboard/api-keys/introduction)
+
+O remetente padrão, `onboarding@resend.dev`, permite testar com o e-mail da sua própria conta Resend. Para enviar a outros destinatários, verifique um domínio na Resend e configure `RELATORIO_EMAIL_DE` com um endereço desse domínio. [Regras de envio com resend.dev](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain)
+
+Na EC2, com a imagem atualizada:
+
+```bash
+cd /home/ubuntu/airpulse
+mkdir -p relatorios
+read -rsp 'Chave da Resend: ' RESEND_API_KEY
+printf '\n'
+export RESEND_API_KEY
+export RELATORIO_EMAIL_PARA='email-da-sua-conta@example.com'
+
+docker compose --env-file deploy-java.env run --rm --no-deps \
+  --user "$(id -u):$(id -g)" \
+  --volume "$PWD/relatorios:/app/output/pdf" \
+  -e RESEND_API_KEY -e RELATORIO_EMAIL_DE -e RELATORIO_EMAIL_PARA \
+  --entrypoint java alertas-java \
+  -cp /app/app.jar school.sptech.geracaoPDF.RelatorioMain --email 2026-11-23
+```
+
+O PDF fica em `relatorios/` mesmo se o envio falhar. Cada execução com `--email` solicita um envio. A geração e o envio são feitos sob demanda.
+
 ## Build (Maven roda dentro do Docker — multi-stage)
 
 ```bash
