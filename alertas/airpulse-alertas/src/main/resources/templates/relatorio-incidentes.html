@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="pt-BR">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Relatório Semanal de Incidentes em FMCs | AirPulse</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 1.8cm;
+
+      @bottom-left {
+        content: "AirPulse";
+        font-family: Helvetica, Arial, sans-serif;
+        font-size: 9pt;
+        color: #535967;
+      }
+
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: Helvetica, Arial, sans-serif;
+        font-size: 9pt;
+        color: #535967;
+      }
+    }
+
+    body {
+      margin: 0;
+      color: #202436;
+      font-family: Helvetica, Arial, sans-serif;
+      font-size: 10pt;
+      line-height: 1.35;
+    }
+
+    .cabecalho {
+      margin-bottom: 16pt;
+      padding-bottom: 12pt;
+      border-bottom: 1pt solid #30367d;
+      page-break-inside: avoid;
+    }
+
+    .logo {
+      display: block;
+      width: 132px;
+      height: auto;
+    }
+
+    h1 {
+      margin: 12pt 0 2pt;
+      color: #171b42;
+      font-size: 23pt;
+    }
+
+    .subtitulo {
+      margin: 0;
+      color: #535967;
+    }
+
+    .contexto {
+      margin: 0 0 9pt;
+      font-size: 9pt;
+      page-break-after: avoid;
+    }
+
+    table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      -fs-table-paginate: paginate;
+    }
+
+    tr {
+      page-break-inside: avoid;
+    }
+
+    th {
+      background-color: #f3f4f8;
+      color: #303657;
+      text-align: left;
+      font-size: 9pt;
+      border-bottom: 1pt solid #adb3c7;
+      padding: 7pt 8pt;
+    }
+
+    td {
+      vertical-align: top;
+      word-wrap: break-word;
+      border-bottom: 0.5pt solid #cfd3de;
+      padding: 9pt 8pt;
+    }
+
+    .detalhe {
+      display: block;
+      margin-top: 2pt;
+      color: #535967;
+      font-size: 9pt;
+    }
+
+    .nivel {
+      display: block;
+      margin-top: 2pt;
+      font-size: 9pt;
+      font-weight: bold;
+    }
+
+    .critico {
+      color: #9a2141;
+    }
+
+    .atencao {
+      color: #794600;
+    }
+
+    .vazio {
+      color: #535967;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div class="cabecalho">
+  <img class="logo" src="airpulse-logo.png" th:src="${logoAirPulse}" alt="AirPulse"/>
+  <h1>Incidentes em FMCs</h1>
+  <p class="subtitulo" th:text="|Relatório semanal · ${#temporals.format(inicioSemana, 'dd/MM/yyyy')} a ${#temporals.format(fimSemana, 'dd/MM/yyyy')}|">Período</p>
+  <span class="detalhe" th:text="|Camada Gold · Gerado em ${#temporals.format(dataGeracao, 'dd/MM/yyyy')}|">Data de geração</span>
+</div>
+
+<p class="contexto"
+   th:text="|${#lists.size(incidentes)} alertas com abertura na semana · ${totalCriticos} com nível máximo crítico · ${totalAtencao} com nível máximo de atenção|">Resumo da semana</p>
+<table>
+  <thead>
+  <tr>
+    <th scope="col" style="width: 27%">Aeronave / FMC / placa</th>
+    <th scope="col" style="width: 24%">Métrica na abertura</th>
+    <th scope="col" style="width: 27%">Abertura / último evento</th>
+    <th scope="col" style="width: 22%">Estado no Gold</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr th:if="${#lists.isEmpty(incidentes)}">
+    <td class="vazio" colspan="4">Nenhum incidente aberto no período.</td>
+  </tr>
+  <tr th:each="incidente : ${incidentes}"
+      th:with="alerta=${incidente.alerta()}, nivel=${incidente.nivel()}">
+    <td>
+      <strong th:text="${alerta.aeronaveId() == null ? 'Aeronave não informada' : 'Aeronave ' + alerta.aeronaveId()}">Aeronave</strong>
+      <span class="detalhe" th:text="${#strings.defaultString(alerta.hostname(), 'FMC não informado')}">FMC</span>
+      <span class="detalhe" th:text="${'Placa ' + #strings.defaultString(alerta.placaSerie(), 'não informada')}">Placa</span>
+    </td>
+    <td>
+      <strong th:text="${#strings.defaultString(alerta.metrica(), 'Métrica não informada')}">Métrica</strong>
+      <span class="detalhe" th:text="${incidente.usoAbertura() == null ? 'Uso não informado' : 'Uso: ' + #numbers.formatDecimal(incidente.usoAbertura(), 1, 1) + '%'}">Uso medido</span>
+      <span class="detalhe" th:text="${incidente.limiteAbertura() == null ? 'Limiar não informado' : 'Limiar: ' + #numbers.formatDecimal(incidente.limiteAbertura(), 1, 1)}">Limiar</span>
+    </td>
+    <td>
+      <strong th:text="${#temporals.format(incidente.abertura(), 'dd/MM/yyyy HH:mm')}">Abertura</strong>
+      <span class="detalhe" th:text="${#temporals.format(incidente.ultimoEvento(), 'dd/MM/yyyy HH:mm')}">Último evento</span>
+    </td>
+    <td>
+      <strong th:text="${incidente.status()}">Aberto</strong>
+      <span class="nivel" th:classappend="${nivel == 'CRITICO' ? 'critico' : (nivel == 'ATENCAO' ? 'atencao' : '')}"
+            th:switch="${nivel}">
+        <span th:case="'CRITICO'">Crítico</span>
+        <span th:case="'ATENCAO'">Atenção</span>
+        <span th:case="'NORMAL'">Normal</span>
+        <span th:case="*">Nível indeterminado</span>
+      </span>
+    </td>
+  </tr>
+  </tbody>
+</table>
+<p class="detalhe">Horários de São Paulo. O estado e a severidade refletem o último evento disponível para cada alerta.</p>
+<p class="detalhe" th:if="${alertasDescartados > 0 || eventosSemId > 0}"
+   th:text="|Descartes no Gold · Alertas inválidos: ${alertasDescartados} · Eventos sem identificador: ${eventosSemId}|">Registros descartados</p>
+
+</body>
+</html>

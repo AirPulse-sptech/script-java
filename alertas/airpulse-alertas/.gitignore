@@ -1,4 +1,5 @@
 target/
+/output/pdf/
 .idea/
 *.iml
 .env

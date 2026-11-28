@@ -168,7 +168,7 @@ class BackfillRunner {
                     alerta.maiorNivel(), label, issueKey));
             issuesCriadas++;
             
-        } catch (JiraRateLimitException e) {
+        } catch (Jira.JiraRateLimitException e) {
             LogUtils.error("[RATE_LIMIT] " + e.getMessage() + " — pausando e tentando novamente...");
             try {
                 Thread.sleep(pausaRateLimitMs);
