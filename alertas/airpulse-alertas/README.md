@@ -21,7 +21,7 @@ Regra:
 ```
 docker compose run --rm --entrypoint "" alertas-java \
   java -cp /app/app.jar \
-  br.com.antigravity.airpulse.alertas.backfill.BackfillMain
+  school.sptech.airpulse.alertas.backfill.BackfillMain
 ```
 
 Regra:
@@ -84,7 +84,7 @@ src/main/java/school/sptech/
   config/S3Provider.java    # client S3 (DefaultCredentialsProvider)
   service/                  # lister, reader, consolidador
   util/                     # LogUtils + AlertUtils (regras canônicas compartilhadas)
-src/main/java/br/com/antigravity/airpulse/alertas/backfill/
+src/main/java/school/sptech/airpulse/alertas/backfill/
   BackfillMain.java         # entry point do backfill
   BackfillRunner.java       # lógica do backfill (todos os alerta_id)
 src/test/java/              # testes de integração (S3 mockado + HttpServer Jira falso)

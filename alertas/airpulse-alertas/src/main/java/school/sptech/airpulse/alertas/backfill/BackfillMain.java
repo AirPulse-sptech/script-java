@@ -1,4 +1,4 @@
-package br.com.antigravity.airpulse.alertas.backfill;
+package school.sptech.airpulse.alertas.backfill;
 
 import static school.sptech.util.AlertUtils.envOrDefault;
 import static school.sptech.util.AlertUtils.requiredEnv;
@@ -15,7 +15,7 @@ import software.amazon.awssdk.services.s3.S3Client;
  * <p>
  * Execução via imagem Docker (produção do backfill):
  * {@code docker compose run --rm --entrypoint "" alertas-java
- * java -cp /app/app.jar br.com.antigravity.airpulse.alertas.backfill.BackfillMain}
+ * java -cp /app/app.jar school.sptech.airpulse.alertas.backfill.BackfillMain}
  * <p>
  * Regra: cria uma issue para cada {@code alerta_id} único encontrado no bucket
  * Gold (abertos ou encerrados), usando o primeiro evento (abertura) do grupo,

@@ -1,4 +1,4 @@
-package br.com.antigravity.airpulse.alertas.backfill;
+package school.sptech.airpulse.alertas.backfill;
 
 import static school.sptech.util.AlertUtils.montarResumo;
 import static school.sptech.util.AlertUtils.sanitizarLabelAlerta;
@@ -174,8 +174,6 @@ class BackfillRunner {
                 Thread.sleep(pausaRateLimitMs);
             } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
-                throw new RuntimeException("Interrompido durante processamento de alerta", ie);
-            } catch (InterruptedException ie) {
                 throw new RuntimeException("Interrompido durante processamento de alerta", ie);
             }
             

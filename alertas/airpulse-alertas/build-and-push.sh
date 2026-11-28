@@ -23,7 +23,7 @@ echo "[2/3] Sanity check: confirmar que as classes estão no JAR"
 # ATENÇÃO: --entrypoint "" é OBRIGATÓRIO — sem ele o ENTRYPOINT (java -jar app.jar)
 # engole o comando e executa o Main de produção com o resto como argumentos.
 docker run --rm --entrypoint "" "${IMAGE}:${TAG}" \
-  java -cp /app/app.jar br.com.antigravity.airpulse.alertas.backfill.BackfillMain 2>&1 | \
+  java -cp /app/app.jar school.sptech.airpulse.alertas.backfill.BackfillMain 2>&1 | \
   tee /tmp/backfill-sanity.log
 if grep -q "ClassNotFoundException\|Could not find or load main class" /tmp/backfill-sanity.log; then
   echo ""
