@@ -8,24 +8,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+
 import school.sptech.config.Jira;
 import school.sptech.dto.AlertaGoldDto;
 import school.sptech.service.GoldReader;
 import school.sptech.service.S3AlertLister;
 import school.sptech.util.LogUtils;
 
-/**
- * Runner para backfill único de alertas históricos no Jira.
- * <p>
- * Diferente do {@code Main} de produção, este runner:
- * <ul>
- *   <li>Processa <b>todos</b> alertas únicos por {@code alerta_id} (não filtra {@code em_aberto_apos_evento})</li>
- *   <li>Seleciona o <b>primeiro evento (abertura)</b> de cada grupo para criar a issue</li>
- *   <li>Adiciona label {@code backfill} para rastreabilidade</li>
- *   <li>Usa a mesma label canônica ({@code alerta-<id>}) → idempotência natural</li>
- * </ul>
- */
-public class BackfillRunner {
+class BackfillRunner {
 
     private static final String LABEL_BACKFILL = "backfill";
     private static final long PAUSA_RATE_LIMIT_MS_PADRAO = 60_000L;
@@ -59,7 +49,7 @@ public class BackfillRunner {
     }
 
     /**
-     * Define a pausa após rate limit (429). Usado pelos testes para não esperar 60s.
+     * Define a pausa após rate limit (429) antes do retry. Usado pelos testes para não esperar 60s.
      */
     void definirPausaRateLimit(long ms) {
         this.pausaRateLimitMs = ms;
@@ -129,56 +119,7 @@ public class BackfillRunner {
             // 4. Criar issues no Jira (idempotente via label canônica)
             for (AlertaGoldDto alerta : paraCriar) {
                 String label = sanitizarLabelAlerta(alerta.alertaId());
-
-                try {
-                    if (jira.issueExistePorLabel(label)) {
-                        LogUtils.info(String.format("[EXISTE] %s | %s | %s | maior_nivel=%s | label=%s",
-                                alerta.hostname(), alerta.placaSerie(), alerta.metrica(),
-                                alerta.maiorNivel(), label));
-                        issuesJaExistiam++;
-                        continue;
-                    }
-
-                    String summary = montarResumo(alerta, true);
-                    String resposta = jira.createIssue(jiraProjectKey, summary, jiraIssueType,
-                            List.of(label, LABEL_BACKFILL));
-                    String issueKey = jira.extrairIssueKey(resposta);
-
-                    LogUtils.info(String.format("[CRIADA] %s | %s | %s | maior_nivel=%s | label=%s | issue=%s",
-                            alerta.hostname(), alerta.placaSerie(), alerta.metrica(),
-                            alerta.maiorNivel(), label, issueKey));
-                    issuesCriadas++;
-
-                } catch (Jira.JiraRateLimitException e) {
-                    LogUtils.error("[RATE_LIMIT] " + e.getMessage() + " — pausando e tentando novamente...");
-                    try {
-                        Thread.sleep(pausaRateLimitMs);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        return false;
-                    }
-                    // Retry uma vez
-                    try {
-                        String summary = montarResumo(alerta, true);
-                        String resposta = jira.createIssue(jiraProjectKey, summary, jiraIssueType,
-                                List.of(label, LABEL_BACKFILL));
-                        String issueKey = jira.extrairIssueKey(resposta);
-                        LogUtils.info(String.format("[CRIADA_RETRY] %s | issue=%s", label, issueKey));
-                        issuesCriadas++;
-                    } catch (Exception ex) {
-                        LogUtils.error("[ERRO_RETRY] label=" + label + ": " + ex.getMessage());
-                        erros++;
-                    }
-
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    LogUtils.error("Interrompido durante criação de issue: " + label);
-                    return false;
-
-                } catch (Exception e) {
-                    LogUtils.error(String.format("[ERRO] label=%s: %s", label, e.getMessage()));
-                    erros++;
-                }
+                processarAlerta(alerta, label);
             }
 
         } catch (Exception e) {
@@ -193,11 +134,65 @@ public class BackfillRunner {
         LogUtils.info("Issues criadas:            " + issuesCriadas);
         LogUtils.info("Issues já existiam:        " + issuesJaExistiam);
         LogUtils.info("Erros:                     " + erros);
-
-        boolean sucesso = (erros == 0);
-        LogUtils.info("Status: " + (sucesso ? "SUCESSO" : "COM ERROS"));
+        LogUtils.info("Status: " + (erros == 0 ? "SUCESSO" : "COM ERROS"));
         LogUtils.info("=== FIM BACKFILL ===");
 
-        return sucesso;
+        return erros == 0;
+    }
+
+    /**
+     * Processa uma única alerta: verifica se já existe no Jira e cria se não existir.
+     * Retries o fluxo inteiro (check + create) após pausa em caso de rate limit.
+     * 
+     * @param alerta  O alerta a ser processado (já selecionado como evento de abertura)
+     * @param label   A label canônica (sanitizada) para a issue
+     */
+    private void processarAlerta(AlertaGoldDto alerta, String label) {
+        try {
+            // Primeiro, verifica se a issue já existe (idempotência)
+            if (jira.issueExistePorLabel(label)) {
+                LogUtils.info(String.format("[EXISTE] %s | %s | %s | maior_nivel=%s | label=%s",
+                        alerta.hostname(), alerta.placaSerie(), alerta.metrica(),
+                        alerta.maiorNivel(), label));
+                issuesJaExistiam++;
+                return;
+            }
+            
+            // Se não existir, tenta criar a issue (com retry em caso de rate limit)
+            String summary = montarResumo(alerta, true);
+            String resposta = jira.createIssue(jiraProjectKey, summary, jiraIssueType,
+                    List.of(label, LABEL_BACKFILL));
+            String issueKey = jira.extrairIssueKey(resposta);
+            LogUtils.info(String.format("[CRIADA] %s | %s | %s | maior_nivel=%s | label=%s | issue=%s",
+                    alerta.hostname(), alerta.placaSerie(), alerta.metrica(),
+                    alerta.maiorNivel(), label, issueKey));
+            issuesCriadas++;
+            
+        } catch (JiraRateLimitException e) {
+            LogUtils.error("[RATE_LIMIT] " + e.getMessage() + " — pausando e tentando novamente...");
+            try {
+                Thread.sleep(pausaRateLimitMs);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrompido durante processamento de alerta", ie);
+            } catch (InterruptedException ie) {
+                throw new RuntimeException("Interrompido durante processamento de alerta", ie);
+            }
+            
+            // Tenta novamente o fluxo completo (check + create) após a pausa
+            try {
+                processarAlerta(alerta, label);
+            } catch (Exception ex) {
+                LogUtils.error("[ERRO_RETRY] label=" + label + ": " + ex.getMessage());
+                erros++;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LogUtils.error("Interrompido durante processamento de alerta: " + label);
+            throw new RuntimeException("Interrompido durante processamento de alerta", e);
+        } catch (Exception e) {
+            LogUtils.error(String.format("[ERRO] label=%s: %s", label, e.getMessage()));
+            erros++;
+        }
     }
 }
